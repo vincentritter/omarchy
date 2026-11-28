@@ -54,6 +54,7 @@ Item {
   // A pinned app that is not installed has nothing to launch, so it is left
   // out until it is. Windows are matched to the desktop entry that claims them.
   readonly property var items: {
+    if (!root.hasFloatingWorkspace) return []
     var appsRevision = DesktopEntries.applications.values.length
     var pinned = (root.pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig)).filter(function(id) {
       return !!DesktopEntries.byId(id)
@@ -241,8 +242,20 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
   }
 
+  property bool appGridRequested: false
+  property string pendingAppGridAction: ""
+
+  function invokeAppGrid(action) {
+    if (appGridLoader.item) {
+      appGridLoader.item[action]()
+    } else {
+      root.pendingAppGridAction = action
+      root.appGridRequested = true
+    }
+  }
+
   function openApps() {
-    appGrid.open()
+    root.invokeAppGrid("open")
   }
 
   readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)
@@ -284,7 +297,11 @@ Item {
   function setPinned(key, pinned) {
     if (!key) return
     if (pinned) {
-      root.placeAt(key, root.shownKeys().length)
+      if (root.hasFloatingWorkspace) {
+        root.placeAt(key, root.shownKeys().length)
+      } else if (!root.isPinned(key)) {
+        root.savePins(root.pinnedKeys.concat([key]))
+      }
     } else {
       root.pendingPins = root.pinnedKeys.filter(function(other) { return other !== key })
       Util.execDetached("omarchy-dock unpin " + Util.shellQuote(key))
@@ -302,6 +319,13 @@ Item {
   property int modeGeneration: 0
   property int modeProcWorkspace: -1
   property int modeProcGeneration: 0
+
+  readonly property bool hasFloatingWorkspace: {
+    for (var id in root.modes) {
+      if (root.modes[id] === "floating") return true
+    }
+    return false
+  }
 
   function isFloating(workspaceId) {
     return root.modes[workspaceId] === "floating"
@@ -322,18 +346,20 @@ Item {
     modeProc.running = true
   }
 
-  function refresh() {
-    root.readModes = ({})
-    root.pendingModes = []
-    root.modeGeneration++
+  function readKnownWorkspaces() {
     var monitors = Hyprland.monitors.values
     for (var i = 0; i < monitors.length; i++) {
       if (monitors[i].activeWorkspace) root.readMode(monitors[i].activeWorkspace.id)
     }
-    // Read the rest ahead of time, so the dock shows or hides the moment the
-    // user switches to one.
     var workspaces = Hyprland.workspaces.values
     for (var j = 0; j < workspaces.length; j++) root.readMode(workspaces[j].id)
+  }
+
+  function refresh() {
+    root.readModes = ({})
+    root.pendingModes = []
+    root.modeGeneration++
+    root.readKnownWorkspaces()
   }
 
   Component.onCompleted: {
@@ -372,8 +398,18 @@ Item {
       else if (name === "fullscreen") {
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
+      } else if (name === "workspacev2" || name === "createworkspacev2" || name === "moveworkspacev2") {
+        var workspaceId = parseInt(String(event.data || "").split(",")[0], 10)
+        if (workspaceId >= 1) root.readMode(workspaceId)
+      } else if (name === "focusedmonv2" || name === "monitoradded" || name === "monitoraddedv2") {
+        root.readKnownWorkspaces()
       }
     }
+  }
+
+  Connections {
+    target: Hyprland.workspaces
+    function onValuesChanged() { root.readKnownWorkspaces() }
   }
 
   ShellIpc {
@@ -381,7 +417,7 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.toggle() }
+    function apps(): void { root.invokeAppGrid("toggle") }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
@@ -415,7 +451,7 @@ Item {
 
   Variants {
     id: docks
-    model: Quickshell.screens
+    model: root.hasFloatingWorkspace ? Quickshell.screens : []
 
     delegate: Component {
       DockWindow {
@@ -427,9 +463,20 @@ Item {
     }
   }
 
-  AppGrid {
-    id: appGrid
-    appLibrary: root.appLibrary
-    dock: root
+  Loader {
+    id: appGridLoader
+    active: root.appGridRequested
+    sourceComponent: Component {
+      AppGrid {
+        appLibrary: root.appLibrary
+        dock: root
+      }
+    }
+    onLoaded: {
+      if (!item || !root.pendingAppGridAction) return
+      var action = root.pendingAppGridAction
+      root.pendingAppGridAction = ""
+      item[action]()
+    }
   }
 }

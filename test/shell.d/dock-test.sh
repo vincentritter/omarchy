@@ -150,6 +150,28 @@ dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate(
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
+const setPinnedFn = dockQml.match(/function setPinned\(key, pinned\) \{[\s\S]*?\n  \}/)[0]
+const savedPins = []
+const placed = []
+const pinCtx = {
+  root: {
+    hasFloatingWorkspace: false,
+    pinnedKeys: ['chromium', 'foot'],
+    isPinned(key) { return this.pinnedKeys.includes(key) },
+    shownKeys() { return [] },
+    placeAt(key, index) { placed.push([key, index]) },
+    savePins(pins) { savedPins.push(pins) },
+    pendingPins: null
+  },
+  Util: { execDetached() {}, shellQuote(v) { return v } }
+}
+vm.runInNewContext(setPinnedFn, pinCtx)
+pinCtx.setPinned('obsidian', true)
+assertDeepEqual(savedPins, [['chromium', 'foot', 'obsidian']], 'dock setPinned appends to existing pins when no floating workspace is active')
+assertEqual(placed.length, 0, 'dock setPinned avoids placeAt when items are gated off')
+pinCtx.setPinned('chromium', true)
+assertEqual(savedPins.length, 1, 'dock setPinned skips already-pinned apps on tiled workspaces')
+
 JS
 
 home="$TMPDIR/home"
