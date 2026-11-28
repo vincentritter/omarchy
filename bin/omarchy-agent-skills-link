@@ -25,8 +25,13 @@ for profile in ~/.hermes/profiles/*/; do
   [[ -d $profile ]] && dirs+=("${profile%/}/skills")
 done
 
+declare -A seen_dirs=()
+
 for dir in "${dirs[@]}"; do
   mkdir -p "$dir"
+  dir=$(realpath "$dir")
+  [[ -v seen_dirs[$dir] ]] && continue
+  seen_dirs[$dir]=1
   for link in "$dir"/*; do
     [[ -L $link ]] || continue
     target=$(readlink "$link")

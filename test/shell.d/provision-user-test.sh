@@ -68,6 +68,17 @@ HOME="$test_tmp/relink" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "o
   fail "every skill in the checkout is linked, including ones the package lacks"
 pass "omarchy-agent-skills-link moves Omarchy's skill links to the tree in use and keeps the user's"
 
+mkdir -p "$test_tmp/symlinked/.agents/skills" "$test_tmp/symlinked/.claude" "$test_tmp/symlinked/.gemini/config" "$test_tmp/symlinked/dotfiles/skills"
+ln -s "$test_tmp/symlinked/.agents/skills" "$test_tmp/symlinked/.claude/skills"
+ln -s "$test_tmp/symlinked/dotfiles/skills" "$test_tmp/symlinked/.gemini/config/skills"
+ln -s "$test_tmp/package/default/agents/skills/omarchy" "$test_tmp/symlinked/dotfiles/skills/omarchy"
+HOME="$test_tmp/symlinked" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "omarchy-agent-skills-link handles symlinked skills directories"
+[[ $(readlink "$test_tmp/symlinked/.claude/skills/omarchy") == "$ROOT/default/agents/skills/omarchy" ]] ||
+  fail "a skills dir symlinked to .agents/skills gets checkout links"
+[[ $(readlink "$test_tmp/symlinked/dotfiles/skills/omarchy") == "$ROOT/default/agents/skills/omarchy" ]] ||
+  fail "a skills dir symlinked to dotfiles gets its Omarchy link updated"
+pass "omarchy-agent-skills-link handles symlinked skills directories"
+
 # Pi's extension package follows the same rules as the skills.
 [[ $(readlink "$test_tmp/home/.pi/agent/extensions/omarchy") == "$ROOT/default/agents/pi" ]] ||
   fail "omarchy-provision-user links Omarchy's Pi package"
