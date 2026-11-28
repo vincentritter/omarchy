@@ -15,6 +15,7 @@ Item {
   property var manifest: null
 
   property bool opened: false
+  property bool emojisLoaded: false
   property string filterText: ""
   property int selectedIndex: 0
   property bool cursorActive: false
@@ -49,7 +50,9 @@ Item {
     root.selectedIndex = 0
     root.cursorActive = true
     root.rebuildDisplay()
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() {
+      if (root && root.opened && keyCatcher) keyCatcher.forceActiveFocus()
+    })
   }
 
   function close() {
@@ -69,6 +72,7 @@ Item {
 
   function loadEmojis(raw) {
     root.emojis = EmojiSearch.parseEmojis(raw)
+    root.emojisLoaded = true
     if (root.opened) root.rebuildDisplay()
   }
 
@@ -82,7 +86,8 @@ Item {
     cursorActive = out.length > 0
 
     Qt.callLater(function() {
-      if (root.filteredEmojis.length > 0) resultGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain)
+      if (root && root.opened && resultGrid && root.filteredEmojis.length > 0)
+        resultGrid.positionViewAtIndex(root.selectedIndex, GridView.Contain)
     })
   }
 
@@ -307,7 +312,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width - 2 * root.contentMargin
             spacing: Style.space(8)
-            visible: root.filteredEmojis.length === 0
+            visible: root.emojisLoaded && root.filteredEmojis.length === 0
 
             Text {
               text: "󰈉"
